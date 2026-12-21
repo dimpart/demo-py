@@ -131,6 +131,7 @@ class Dispatcher(Logging):
         :return: responses
         """
         worker = self.deliver
+        cached = False
         if receiver.is_group:
             # broadcast message to neighbor stations
             # e.g.: 'stations@everywhere', 'everyone@everywhere'
@@ -142,12 +143,12 @@ class Dispatcher(Logging):
         elif receiver.type == EntityType.BOT:
             # message to a bot
             # save message before trying to push
-            await self.__save_reliable_message(msg=msg, receiver=receiver)
+            cached = await self.__save_reliable_message(msg=msg, receiver=receiver)
             responses = await worker.push_message(msg=msg, receiver=receiver)
         else:
             # message to user
             # save message before trying to push
-            await self.__save_reliable_message(msg=msg, receiver=receiver)
+            cached = await self.__save_reliable_message(msg=msg, receiver=receiver)
             responses = await worker.push_message(msg=msg, receiver=receiver)
             if responses is None:
                 # failed to push message, user not online and not roamed to other station,
@@ -156,8 +157,8 @@ class Dispatcher(Logging):
                 center.push_notification(msg=msg)
         # OK
         if responses is None:
-            # user not online, and not roaming to other station
-            text = 'Message cached.'
+            # No live route does not imply that the message was saved.
+            text = 'Message cached.' if cached else 'Message not cached.'
             res = ReceiptCommand.create(text=text, envelope=msg.envelope)
             return [res]
         elif len(responses) == 0:
